@@ -17,19 +17,21 @@ Implementation of the DaMoE-CT framework for cross-site generalization in ASD di
 - `train.py`: Main script for Leave-One-Site-Out (LOSO) evaluation.
 
 ## Usage
+### Mock Data (Development)
 To run the training with mock data using the recommended environment:
 ```bash
-D:/Anaconda/envs/torchenv/python.exe train.py --num_samples 100 --num_rois 50 --epochs 2 --batch_size 8
+D:/Anaconda/envs/torchenv/python.exe train.py --num_samples 100 --num_rois 50 --epochs 2 --batch_size 8 --mock
 ```
 
-Standard usage:
+### Real ABIDE Data (Research)
+To run the full LOSO training on the ABIDE AAL data:
 ```bash
-python train.py --num_samples 200 --num_rois 100 --epochs 10 --backbone transformer
+D:/Anaconda/envs/torchenv/python.exe train.py --data_path rois_aal --labels_path Phenotypic_V1_0b.csv
 ```
 
 To use the lightweight GAT backbone:
 ```bash
-python train.py --backbone gat
+D:/Anaconda/envs/torchenv/python.exe train.py --backbone gat --data_path rois_aal --labels_path Phenotypic_V1_0b.csv
 ```
 
 ## Baselines

@@ -40,3 +40,7 @@ ENV/
 .vscode/
 .idea/
 .cursor/
+
+# Data and Phenotypic Files (PRIVATE)
+rois_aal/
+Phenotypic_V1_0b.csv

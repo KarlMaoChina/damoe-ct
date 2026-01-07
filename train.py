@@ -18,6 +18,9 @@ def get_args():
     parser.add_argument('--mask_prob', type=float, default=0.2)
     parser.add_argument('--num_experts', type=int, default=4)
     parser.add_argument('--d_model', type=int, default=64)
+    parser.add_argument('--data_path', type=str, default=None, help='Path to ROI files')
+    parser.add_argument('--labels_path', type=str, default=None, help='Path to phenotypic CSV')
+    parser.add_argument('--mock', action='store_true', help='Use mock data')
     parser.add_argument('--lambda_rec', type=float, default=1.0)
     parser.add_argument('--lambda_inv', type=float, default=0.1)
     parser.add_argument('--lambda_reg', type=float, default=1.0)
@@ -37,6 +40,7 @@ def train_one_epoch(model, loader, optimizer, criterion, epoch, mask_prob, devic
         s = batch['site_idx'].to(device)
         
         # Use Age as a dummy regression target (normalized)
+        # q[:, 2] is age. Let's normalize it: (age - 15) / 10
         reg_target = (q[:, 2:3] - 15.0) / 10.0 
         
         # Generate random mask for connectivity profiles (tokens)
@@ -87,12 +91,25 @@ def main():
     args = get_args()
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     
-    # Define sites for LOSO
-    sites = ['SiteA', 'SiteB', 'SiteC', 'SiteD']
-    full_dataset = ABIDEDataset(num_samples=args.num_samples, num_rois=args.num_rois, sites=sites)
+    # Initialize dataset
+    if args.data_path and args.labels_path and not args.mock:
+        full_dataset = ABIDEDataset(
+            data_path=args.data_path, 
+            labels_path=args.labels_path, 
+            mock_data=False
+        )
+        sites = sorted(list(set([s['site'] for s in full_dataset.samples])))
+        num_rois = full_dataset.num_rois
+    else:
+        # Define sites for LOSO (mock)
+        sites = ['SiteA', 'SiteB', 'SiteC', 'SiteD']
+        num_rois = args.num_rois
+        full_dataset = ABIDEDataset(num_samples=args.num_samples, num_rois=num_rois, sites=sites)
     
     all_loso_results = []
     
+    print(f"Dataset Loaded. Total samples: {len(full_dataset)}")
+    print(f"Number of ROIs: {num_rois}")
     print(f"Starting LOSO evaluation across {len(sites)} sites...")
     
     for test_site in sites:
@@ -102,6 +119,10 @@ def main():
         train_indices = [i for i, sample in enumerate(full_dataset.samples) if sample['site'] != test_site]
         test_indices = [i for i, sample in enumerate(full_dataset.samples) if sample['site'] == test_site]
         
+        if len(test_indices) == 0:
+            print(f"Skipping site {test_site} (no samples).")
+            continue
+
         train_ds = Subset(full_dataset, train_indices)
         test_ds = Subset(full_dataset, test_indices)
         
@@ -110,10 +131,10 @@ def main():
         
         # Init model
         model = DaMoECT(
-            num_rois=args.num_rois, 
+            num_rois=num_rois, 
             d_model=args.d_model, 
             num_experts=args.num_experts,
-            q_dim=3, # fd, snr, age
+            q_dim=5, # fd, snr, age, sex, fiq
             gamma=args.gamma,
             backbone_type=args.backbone
         ).to(device)
