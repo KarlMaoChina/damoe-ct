@@ -39,8 +39,18 @@ ENV/
 # IDEs
 .vscode/
 .idea/
-.cursor/
+.cursor/**
+!.cursor/rules/
+!.cursor/rules/**
+
+# Windows
+desktop.ini
+Thumbs.db
 
 # Data and Phenotypic Files (PRIVATE)
 rois_aal/
 Phenotypic_V1_0b.csv
+# Model Checkpoints (PRIVATE)
+checkpoints/
+*.pth
+*.pt

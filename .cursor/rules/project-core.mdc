@@ -1,0 +1,22 @@
+---
+description: Core project rules (safe git workflow, env, privacy)
+alwaysApply: true
+---
+
+# DaMoE-CT Project Core Rules
+
+## Safety & privacy (GitHub)
+- Never push `master` or `internal-private-exp` to any remote.
+- Only publish to GitHub via the `release` branch.
+- The `release` branch must contain code-only artifacts (e.g. `src/`, `train.py`, `requirements.txt`, `README.md`, `.gitignore`, `VERSION`, plus this rules folder).
+- Never publish private data or drafts to `release`:
+  - `rois_aal/`, `Phenotypic_V1_0b.csv`, `checkpoints/`
+  - thesis/paper drafts (`*.tex`, thesis `*.md`)
+
+## Environment
+- When running Python commands for this repo, use the Anaconda interpreter:
+  - `D:/Anaconda/envs/torchenv/python.exe`
+
+## LaTeX
+- Do not compile LaTeX unless explicitly asked.
+

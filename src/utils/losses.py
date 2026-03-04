@@ -15,8 +15,12 @@ def edl_loss(alpha, target, epoch_num, num_classes, annealing_step):
     
     # Error loss: sum((y_ij - p_ij)^2) + Var(p_ij)
     # Simplified as the sum of variances of Dirichlet distribution
+    # Clip alpha for stability in A/B calculation
+    alpha = torch.clamp(alpha, min=1.0 + 1e-6) # Ensure alpha > 1 for variance stability if possible, or at least > 0
+    
+    S = torch.sum(alpha, dim=1, keepdim=True)
     A = torch.sum((target_onehot - (alpha / S)) ** 2, dim=1, keepdim=True)
-    B = torch.sum(alpha * (S - alpha) / (S * S * (S + 1)), dim=1, keepdim=True)
+    B = torch.sum(alpha * (S - alpha) / (S * S * (S + 1) + 1e-8), dim=1, keepdim=True)
     annealing_coef = min(1.0, epoch_num / annealing_step)
     
     # KL Divergence for regularization (towards uniform distribution)
@@ -28,6 +32,9 @@ def edl_loss(alpha, target, epoch_num, num_classes, annealing_step):
     return torch.mean(A + B + kl_loss)
 
 def kl_divergence(alpha, num_classes):
+    # Clip alpha to avoid lgamma explosion/instability
+    alpha = torch.clamp(alpha, min=1e-6, max=1e6)
+    
     ones = torch.ones([1, num_classes], dtype=torch.float32, device=alpha.device)
     sum_alpha = torch.sum(alpha, dim=1, keepdim=True)
     sum_ones = torch.sum(ones, dim=1, keepdim=True)
@@ -118,11 +125,22 @@ def hsic_loss(features, labels):
     K_y = torch.mm(y_onehot, y_onehot.t())
     
     # Kernel for features (RBF)
-    dist = torch.cdist(features, features)**2
-    # Heuristic for sigma: median distance
+    dist = torch.cdist(features, features) ** 2
+    # Replace NaNs/Infs defensively (can happen if upstream features blow up)
+    dist = torch.nan_to_num(dist, nan=0.0, posinf=1e6, neginf=0.0)
+
+    # Heuristic for sigma: median positive distance, with robust fallbacks
     with torch.no_grad():
-        sigma = torch.median(dist[dist > 0]) if (dist > 0).any() else 1.0
-    K_x = torch.exp(-dist / (2 * sigma + 1e-6))
+        pos = dist[dist > 0]
+        if pos.numel() == 0:
+            sigma = torch.tensor(1.0, device=features.device)
+        else:
+            sigma = torch.median(pos)
+            if (not torch.isfinite(sigma)) or sigma.item() <= 0:
+                sigma = torch.tensor(1.0, device=features.device)
+
+    K_x = torch.exp(-dist / (2.0 * sigma + 1e-6))
+    K_x = torch.nan_to_num(K_x, nan=0.0, posinf=0.0, neginf=0.0)
     
     # Centering matrix H = I - 1/n
     n = features.shape[0]
@@ -135,6 +153,29 @@ def hsic_loss(features, labels):
     hsic = torch.trace(torch.mm(HKxH, K_y)) / ((n - 1)**2 + 1e-6)
     
     return hsic
+
+class GroupDRO(torch.nn.Module):
+    """
+    Group Distributionally Robust Optimization (Group DRO).
+    Dynamically weights group losses to focus on the hardest groups (sites).
+    """
+    def __init__(self, num_groups, step_size=0.01, device='cuda'):
+        super().__init__()
+        self.num_groups = num_groups
+        self.step_size = step_size
+        # q tracks the weights for each group
+        self.register_buffer('q', torch.ones(num_groups, device=device) / num_groups)
+
+    def forward(self, group_losses):
+        """
+        group_losses: tensor of shape (num_groups,)
+        """
+        # Update weights: q_new = q * exp(step_size * loss)
+        self.q = self.q * torch.exp(self.step_size * group_losses.detach())
+        self.q = self.q / (self.q.sum() + 1e-8)
+        
+        # Final loss is the weighted sum
+        return torch.sum(self.q * group_losses)
 
 class DaMoETotalLoss(torch.nn.Module):
     def __init__(self, num_classes=2, annealing_step=10, lambda_rec=1.0, lambda_moe=0.1, lambda_inv=0.1, lambda_reg=1.0):

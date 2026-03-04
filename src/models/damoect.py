@@ -133,9 +133,19 @@ class DaMoECT(nn.Module):
             re_mask = 1 - mask
             # MSE on masked part
             r_x = torch.sum(((x_recon - x) * re_mask)**2, dim=(1,2)) / (torch.sum(re_mask, dim=(1,2)) + 1e-6)
+
+            # Paper-style stabilization: normalize r(x) before applying exp scaling.
+            # stop_gradient on r(x) as per paper.
+            r_det = r_x.detach()
+            mu = torch.mean(r_det)
+            sigma = torch.std(r_det) + 1e-6
+            r_norm = (r_det - mu) / sigma
             
-            # w(x) = exp(-gamma * r(x)). stop_gradient on r(x) as per paper.
-            w_x = torch.exp(-self.gamma * r_x.detach()).unsqueeze(-1)
+            # Clamp r_norm to avoid extreme scaling
+            r_norm = torch.clamp(r_norm, -5.0, 5.0)
+
+            # w(x) = exp(-gamma * r_norm)
+            w_x = torch.exp(-self.gamma * r_norm).unsqueeze(-1)
         else:
             w_x = torch.ones(batch_size, 1, device=x.device)
             

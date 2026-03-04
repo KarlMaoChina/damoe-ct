@@ -16,6 +16,10 @@ Implementation of the DaMoE-CT framework for cross-site generalization in ASD di
 - `src/utils/metrics.py`: Accuracy, AUC, and ECE calculation.
 - `train.py`: Main script for Leave-One-Site-Out (LOSO) evaluation.
 
+## Versioning
+- **Source of truth**: root `VERSION`
+- **Python**: `import src; src.__version__`
+
 ## Usage
 ### Mock Data (Development)
 To run the training with mock data using the recommended environment:
@@ -24,9 +28,32 @@ D:/Anaconda/envs/torchenv/python.exe train.py --num_samples 100 --num_rois 50 --
 ```
 
 ### Real ABIDE Data (Research)
-To run the full LOSO training on the ABIDE AAL data:
+To run the full LOSO training on the ABIDE AAL data (defaults are tuned for a strong baseline):
 ```bash
 D:/Anaconda/envs/torchenv/python.exe train.py --data_path rois_aal --labels_path Phenotypic_V1_0b.csv
+```
+
+Recommended “best bet” run (sliding-window augmentation + mixup):
+```bash
+D:/Anaconda/envs/torchenv/python.exe train.py --data_path rois_aal --labels_path Phenotypic_V1_0b.csv --augment --window_size 64 --stride 32 --mixup_alpha 0.2
+```
+
+Force GPU / CPU:
+```bash
+# Force CUDA (GPU 0)
+D:/Anaconda/envs/torchenv/python.exe train.py --device cuda --cuda_device 0 --data_path rois_aal --labels_path Phenotypic_V1_0b.csv
+
+# Force CPU
+D:/Anaconda/envs/torchenv/python.exe train.py --device cpu --data_path rois_aal --labels_path Phenotypic_V1_0b.csv
+```
+
+More verbose training updates:
+```bash
+# Print every epoch (default)
+D:/Anaconda/envs/torchenv/python.exe train.py --log_every 1 --data_path rois_aal --labels_path Phenotypic_V1_0b.csv
+
+# Optionally show a per-batch tqdm bar (useful to see GPU throughput)
+D:/Anaconda/envs/torchenv/python.exe train.py --tqdm_batches --data_path rois_aal --labels_path Phenotypic_V1_0b.csv
 ```
 
 To use the lightweight GAT backbone:
