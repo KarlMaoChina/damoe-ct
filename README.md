@@ -16,6 +16,12 @@ Implementation of the DaMoE-CT framework for cross-site generalization in ASD di
 - `src/utils/metrics.py`: Accuracy, AUC, and ECE calculation.
 - `train.py`: Main script for Leave-One-Site-Out (LOSO) evaluation.
 
+## Docs (Private)
+- `docs/thesis/`: thesis planning drafts (proposal/review/storyline/plan).
+- `docs/papers/ieee-tmi-damoe-ct/`: paper drafts (`manuscript.tex`, etc.).
+
+These are **not** included in the public `release` branch publishing workflow.
+
 ## Versioning
 - **Source of truth**: root `VERSION`
 - **Python**: `import src; src.__version__`
@@ -64,7 +70,7 @@ D:/Anaconda/envs/torchenv/python.exe train.py --backbone gat --data_path rois_aa
 ## Baselines
 To run comparative baselines:
 ```bash
-python train_baselines.py --model mlp --num_samples 100 --num_rois 50
+D:/Anaconda/envs/torchenv/python.exe train_baselines.py --model mlp --num_samples 100 --num_rois 50
 ```
 Available models: `mlp`, `brainnet`, `dann`, `svm`.
 

@@ -83,6 +83,30 @@ class TransformerEncoderLayerWithMoE(nn.Module):
         
         return x, gate_logits
 
+class TransformerEncoderLayerNoMoE(nn.Module):
+    """Transformer encoder layer without MoE (single FFN). For Part 1 SD-BBCE backbone."""
+    def __init__(self, d_model, nhead, dim_feedforward=512, dropout=0.1):
+        super().__init__()
+        self.self_attn = nn.MultiheadAttention(d_model, nhead, dropout=dropout, batch_first=True)
+        self.ffn = nn.Sequential(
+            nn.Linear(d_model, dim_feedforward),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+            nn.Linear(dim_feedforward, d_model),
+        )
+        self.norm1 = nn.LayerNorm(d_model)
+        self.norm2 = nn.LayerNorm(d_model)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x):
+        attn_output, _ = self.self_attn(x, x, x)
+        x = x + self.dropout(attn_output)
+        x = self.norm1(x)
+        x = x + self.dropout(self.ffn(x))
+        x = self.norm2(x)
+        return x
+
+
 class ConnectomeTransformerBackbone(nn.Module):
     def __init__(self, input_dim, d_model, nhead, num_layers, q_dim, num_experts=4, use_cls=True):
         super().__init__()
@@ -114,6 +138,34 @@ class ConnectomeTransformerBackbone(nn.Module):
             
         h = self.norm(h)
         return h, all_gate_logits
+
+
+class ConnectomeTransformerBackboneNoMoE(nn.Module):
+    """Same architecture as ConnectomeTransformerBackbone but without MoE (for Part 1 SD-BBCE)."""
+    def __init__(self, input_dim, d_model, nhead, num_layers, use_cls=True, dim_feedforward=512, dropout=0.1):
+        super().__init__()
+        self.input_proj = nn.Linear(input_dim, d_model)
+        self.use_cls = use_cls
+        if use_cls:
+            self.cls_token = nn.Parameter(torch.zeros(1, 1, d_model))
+            nn.init.normal_(self.cls_token, std=0.02)
+
+        self.layers = nn.ModuleList([
+            TransformerEncoderLayerNoMoE(d_model, nhead, dim_feedforward=dim_feedforward, dropout=dropout)
+            for _ in range(num_layers)
+        ])
+        self.norm = nn.LayerNorm(d_model)
+
+    def forward(self, x, q=None):
+        # x: (batch, n_rois, n_rois). q ignored for API compatibility with Part 2 backbone.
+        h = self.input_proj(x)
+        if self.use_cls:
+            cls_tokens = self.cls_token.expand(x.shape[0], -1, -1)
+            h = torch.cat((cls_tokens, h), dim=1)
+        for layer in self.layers:
+            h = layer(h)
+        h = self.norm(h)
+        return h, []
 
 class GATLayerWithMoE(nn.Module):
     """
